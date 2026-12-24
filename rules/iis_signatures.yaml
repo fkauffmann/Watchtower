@@ -1,0 +1,94 @@
+# Signatures appliquées en minuscules (syntaxe RE2, sans lookahead).
+# target   : url (chemin + paramètres décodés), ua, headers (ua + referer), all, method
+# severity : 1 basse, 2 moyenne, 3 haute, 4 critique
+# success_raises : +1 si le serveur a répondu 2xx
+- id: web_sqli
+  family: Attaques web
+  title: Injection SQL
+  target: url
+  severity: 2
+  success_raises: true
+  patterns:
+    - 'union\s+(all\s+)?select\s'
+    - '[''")]\s*(or|and)\s+[''"(]?\w+[''"]?\s*(=|like|<|>)'
+    - '\b(or|and)\s+\d+\s*=\s*\d+'
+    - ';\s*(drop|exec|declare|insert|update|delete|shutdown|waitfor)\s'
+    - 'waitfor\s+delay\s'
+    - '\b(sleep|benchmark|pg_sleep)\s*\(\s*\d'
+    - '\b(extractvalue|updatexml)\s*\('
+    - 'information_schema|xp_cmdshell'
+    - '''\s*--'
+
+- id: web_xss
+  family: Attaques web
+  title: Cross-site scripting (XSS)
+  target: url
+  severity: 2
+  success_raises: true
+  patterns:
+    - '<\s*script'
+    - 'javascript\s*:'
+    - '<[^>]*\bon(error|load|mouseover|click|focus|toggle|start)\s*='
+    - '<\s*(iframe|svg|img|object|embed)[\s/>]'
+    - 'document\.(cookie|write)'
+
+- id: web_traversal
+  family: Attaques web
+  title: Traversée de répertoires
+  target: url
+  severity: 2
+  success_raises: true
+  patterns:
+    - '(\.\.[/\\]){2,}'
+    - '/etc/(passwd|shadow|hosts)'
+    - 'windows[/\\]+(win\.ini|system32)'
+    - 'boot\.ini'
+    - '(file|php|phar)://'
+
+- id: web_command
+  family: Attaques web
+  title: Exécution de commandes
+  target: all
+  severity: 2
+  success_raises: true
+  patterns:
+    - '(;|\||&&|`|\$\()\s*(cat|ls|id|whoami|wget|curl|bash|sh|nc|powershell|cmd|certutil|ping|uname)(\s|;|\||\)|`|$)'
+    - 'cmd(\.exe)?\s*/c\s'
+    - 'powershell(\.exe)?\s+-'
+    - '/bin/(ba)?sh'
+    - '\$\{jndi:'
+    - '\(\)\s*\{'
+    - '<\?php|allow_url_include|eval-stdin|invokefunction'
+
+- id: scan_tool
+  family: Scans
+  title: Outil de scan connu
+  target: ua
+  severity: 2
+  success_raises: false
+  patterns:
+    - 'sqlmap|nikto|nmap|masscan|zgrab|nuclei|acunetix|netsparker|nessus|openvas'
+    - 'dirbuster|gobuster|feroxbuster|ffuf|wfuzz|wpscan|hydra|havij|w3af|arachni|burp|l9explore'
+
+- id: scan_sensitive
+  family: Scans
+  title: Recherche de fichiers sensibles
+  target: url
+  severity: 2
+  success_raises: true
+  patterns:
+    - '^[^?]*/\.(env|git|svn|hg|aws|ssh|htaccess|htpasswd|ds_store|vscode)'
+    - '^[^?]*/(web|app|applicationhost)\.config'
+    - '^[^?]*/(appsettings|secrets?)[^/?]*\.json'
+    - '^[^?]*\.(bak|old|sql|mdf|pfx|pem|kdbx|swp)(\?|$)'
+    - '^[^?]*/(wp-login|wp-config|xmlrpc|phpinfo|phpmyadmin|adminer|cgi-bin|actuator)'
+    - '^[^?]*/(trace|elmah)\.axd'
+
+- id: scan_method
+  family: Scans
+  title: Méthode HTTP rare
+  target: method
+  severity: 1
+  success_raises: false
+  patterns:
+    - '^(trace|track|connect|debug|propfind|proppatch|mkcol|move|copy|search)$'

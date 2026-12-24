@@ -1,0 +1,39 @@
+# Chemins relatifs à ce fichier.
+[paths]
+incoming = "logs/iis"
+data = "data"
+rules = "rules/iis_signatures.yaml"
+
+[general]
+timezone = "Europe/Luxembourg"      # affichage ; le stockage est en UTC
+event_retention_days = 30           # événements et requêtes exemples des alertes
+alert_retention_days = 365          # alertes, sans leurs exemples après 30 jours
+learning_days = 7                   # apprentissage des scripts connus
+
+[detection]
+window_minutes = 10
+scan_404_per_window = 20            # URL distinctes en 404 dans une fenêtre
+scan_404_per_day = 100              # URL distinctes en 404 sur la journée
+auth_failures_per_window = 10       # échecs d'authentification HTTP (401)
+login_posts_per_window = 20         # POST en échec sur un formulaire de login
+spray_accounts = 5                  # comptes distincts visés par une IP
+distributed_ips = 5                 # IP distinctes visant un même compte
+rare_script_max_ips = 2
+rare_script_min_hits = 5
+outbound_min_mb = 1000              # volume sortant minimal par IP et par jour
+outbound_factor = 10                # et au moins N fois le 99e centile des IP
+night_start_hour = 0                # heure locale, incluse
+night_end_hour = 5                  # heure locale, exclue
+night_min_requests = 50
+
+# Expressions régulières appliquées à l'URL en minuscules.
+login_paths = '/(login|logon|signin|sign-in|connexion|authenticate)([./]|$)'
+login_success_status = [302, 303]
+upload_paths = '/(uploads?|files|temp|tmp|images?|img|media|attachments?|documents?)/'
+
+# Réglages propres à un site, facultatifs. Le nom est celui du dossier sous `incoming`.
+# Une valeur absente reprend celle de [detection].
+# [sites."www.exemple.lu"]
+# login_paths = '/compte/connexion'
+# login_success_status = [302]
+# upload_paths = '/depot/'
