@@ -22,7 +22,7 @@ powershell -ExecutionPolicy Bypass -File scripts\register_task.ps1 -At 06:00
 Seuls les jours UTC terminés sont analysés. Journal : `data\watchtower.log`.
 
 ## Sites
-Un dossier par site sous le répertoire `incoming` de `config.toml` (IIS donne les mêmes noms de fichiers à tous les sites) :
+Un dossier par site sous le répertoire `logs/iis` de `config.toml` (IIS donne les mêmes noms de fichiers à tous les sites) :
 ```
 logs/iis/www.site-a.lu/u_ex261223.log
 logs/iis/www.site-b.lu/u_ex261223.log
