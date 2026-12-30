@@ -6,3 +6,4 @@ __pycache__/
 .pytest_cache/
 import_logs.cmd
 start_dashboard.cmd
+desktop.ini
