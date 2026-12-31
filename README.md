@@ -2,7 +2,9 @@
 
 Local mini SIEM: daily IIS log analysis, threat detection, Streamlit dashboard.
 
-<img src="README.png" alt="Overview page of the Watchtower dashboard">
+<img src="README.png" alt="Overview page of the Watchtower dashboard" style="border: 1px solid #ccccCc">
+
+## Content
 
 - [Installation](#installation)
 - [Usage](#usage)
