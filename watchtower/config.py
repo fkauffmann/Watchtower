@@ -1,4 +1,6 @@
-"""Chargement de config.toml, ou du fichier désigné par WATCHTOWER_CONFIG."""
+"""Chargement de config.toml, ou du fichier désigné par WATCHTOWER_CONFIG.
+
+Les chemins de la section [paths] sont relatifs au fichier de configuration."""
 import os
 import tomllib
 from dataclasses import dataclass, field
@@ -9,6 +11,8 @@ ROOT = Path(__file__).resolve().parent.parent
 
 @dataclass
 class Config:
+    """Configuration chargée ; `sites` contient les réglages propres à certains sites."""
+
     incoming: Path
     data: Path
     rules: Path
@@ -22,14 +26,17 @@ class Config:
 
     @property
     def events(self) -> Path:
+        """Dossier des événements Parquet."""
         return self.data / "events"
 
     @property
     def db(self) -> Path:
+        """Fichier SQLite."""
         return self.data / "watchtower.db"
 
 
 def load(path=None) -> Config:
+    """Charge `path`, sinon WATCHTOWER_CONFIG, sinon config.toml à la racine du projet."""
     path = Path(path or os.environ.get("WATCHTOWER_CONFIG") or ROOT / "config.toml")
     raw = tomllib.loads(path.read_text(encoding="utf-8"))
     base = path.resolve().parent

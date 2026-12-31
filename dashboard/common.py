@@ -1,8 +1,7 @@
-"""Fonctions partagées par les pages.
+"""Fonctions partagées par les pages : lecture des alertes et des événements, libellés, composants.
 
 Les logs contiennent du texte choisi par des attaquants : l'afficher avec st.text, st.code ou
-st.dataframe, jamais avec st.markdown, st.write ou st.html.
-"""
+st.dataframe, jamais avec st.markdown, st.write ou st.html."""
 import json
 import sys
 from pathlib import Path
@@ -24,10 +23,12 @@ STATUSES = storage.STATUSES
 
 
 def cfg():
+    """Configuration, relue à chaque appel."""
     return config.load()
 
 
 def alerts() -> pd.DataFrame:
+    """Toutes les alertes, les plus graves d'abord ; `site_list` contient les sites décodés."""
     with storage.db(cfg()) as con:
         df = pd.read_sql_query("SELECT * FROM alerts ORDER BY severity DESC, day DESC, hits DESC", con)
     df["site_list"] = [json.loads(s) for s in df["sites"]]
@@ -35,11 +36,13 @@ def alerts() -> pd.DataFrame:
 
 
 def sites() -> list[str]:
+    """Sites ayant au moins un import."""
     with storage.db(cfg()) as con:
         return [r["site"] for r in con.execute("SELECT DISTINCT site FROM imports ORDER BY site")]
 
 
 def site_label(site) -> str:
+    """Nom affiché d'un site ; vide = logs placés directement dans `incoming`."""
     return site or "(racine)"
 
 
@@ -49,11 +52,13 @@ def on_sites(df, selected):
 
 
 def site_text(site_list) -> str:
+    """Liste de sites sous forme de texte."""
     return ", ".join(site_label(s) for s in site_list)
 
 
 @st.cache_data(show_spinner="Lecture des événements...", max_entries=50, ttl=600)
 def _events(days, sql, params, stamp):
+    """Requête mise en cache ; `stamp` ne sert qu'à invalider le cache après un import."""
     return storage.query_events(cfg(), days, sql, params)
 
 
@@ -90,5 +95,47 @@ def period(key):
 
 
 def open_ip(ip):
+    """Ouvre la page Investigation sur cette IP."""
     st.session_state["ip"] = ip
     st.switch_page("pages/ip.py")
+
+
+# Streamlit n'a pas de bouton de copie natif. Le texte passe par `data`, jamais par le HTML.
+_copy_button = st.components.v2.component(
+    "copy_button",
+    html='<button type="button"></button>',
+    css="""
+    button {
+        min-height: 2.5rem; padding: 0.25rem 0.75rem; box-sizing: border-box; white-space: nowrap;
+        font: inherit; font-size: 0.875rem; line-height: 1.6; color: inherit; cursor: pointer;
+        background: var(--st-background-color); border: 1px solid var(--st-border-color);
+        border-radius: var(--st-button-radius);
+    }
+    button:hover, button:focus-visible {
+        color: var(--st-primary-color); border-color: var(--st-primary-color); outline: none;
+    }
+    """,
+    js="""
+    export default function({ data, parentElement }) {
+        const button = parentElement.querySelector("button");
+        let timer;
+        button.textContent = data.label;
+        button.onclick = async () => {
+            let message = "✅ Copié";
+            try {
+                await navigator.clipboard.writeText(data.text);
+            } catch {
+                message = "⚠️ Copie impossible";
+            }
+            button.textContent = message;
+            clearTimeout(timer);
+            timer = setTimeout(() => { button.textContent = data.label; }, 1500);
+        };
+        return () => clearTimeout(timer);
+    }
+    """)
+
+
+def copy_button(label, text, key):
+    """Bouton qui copie `text` dans le presse-papiers du navigateur."""
+    _copy_button(data={"label": label, "text": text}, key=key, width="content")

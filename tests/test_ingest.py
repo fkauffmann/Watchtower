@@ -1,5 +1,6 @@
+"""Tests de l'import : normalisation des URL, lignes rejetées, réimport, rétention et jours manquants."""
 import os
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 
 from conftest import FIELDS, day, line
 
@@ -66,3 +67,39 @@ def test_missing_day(env):
         env.write(day(ago), [line(day(ago))])
     pipeline.run(env.cfg)
     assert [s["missing"] for s in storage.health(env.cfg)["sites"]] == [[day(2)]]
+
+
+def test_purge_limit():
+    assert pipeline.purge_limit(date(2026, 12, 31)) == "2026-09-30"
+    assert pipeline.purge_limit(date(2026, 5, 31)) == "2026-02-28"
+    assert pipeline.purge_limit(date(2026, 3, 15)) == "2025-12-15"
+    assert pipeline.purge_limit(date(2026, 1, 10)) == "2025-10-10"
+
+
+def test_purge_old_deletes_only_old_data(env):
+    env.cfg.general = {**env.cfg.general, "event_retention_days": 200}
+    limit, old, recent = day(90), day(91), day(90)
+    for d in (old, recent):
+        env.write(d, [line(d, query="id=1+union+select+1")], site="www.a.test")
+    assert pipeline.run(env.cfg)
+    old_log, recent_log = sorted((env.cfg.incoming / "www.a.test").glob("*.log"))
+    other = env.cfg.incoming / "notes.log"
+    other.write_text("à garder", encoding="utf-8")
+
+    found = pipeline.old_data(env.cfg, limit)
+    assert (found["logs"], found["days"], found["imports"]) == ([old_log], [old], 1) and found["alerts"]
+    assert pipeline.purge_old(env.cfg, limit) == []
+
+    assert not old_log.exists() and recent_log.exists() and other.exists()
+    assert storage.available_days(env.cfg) == [recent] and [i["day"] for i in imports(env)] == [recent]
+    with storage.db(env.cfg) as con:
+        assert {r["day"] for r in con.execute("SELECT day FROM alerts")} == {recent}
+        assert con.execute("SELECT count(*) FROM known_scripts").fetchone()[0]
+
+
+def test_purge_old_reports_locked_file(env):
+    d = day(120)
+    p = env.write(d, [line(d)])
+    with open(p):  # Windows refuse de supprimer un fichier ouvert
+        assert pipeline.purge_old(env.cfg, day(90)) == [str(p)]
+    assert p.exists()

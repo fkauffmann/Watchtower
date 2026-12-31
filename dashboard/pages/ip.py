@@ -1,3 +1,7 @@
+"""Page Investigation IP : toute l'activité d'une adresse sur la période choisie.
+
+L'IP est saisie ici ou transmise par une autre page via common.open_ip(). Affiche les chiffres clés,
+les alertes, la chronologie, les sites, les URL, les User-Agents et les dernières requêtes."""
 import altair as alt
 import common as c
 import pandas as pd
@@ -11,6 +15,7 @@ if not ip:
 st.session_state["ip"] = ip
 days = c.period("ip_days")
 
+# --- Chiffres clés
 s = c.events(days, """SELECT count(*) AS n, count(DISTINCT path) AS paths, count(DISTINCT ua) AS uas,
     count(*) FILTER (status >= 400) AS errors, coalesce(sum(sc_bytes), 0) / 1e6 AS mb,
     count(DISTINCT username) AS users FROM ev WHERE ip = ?""", [ip]).iloc[0]
@@ -23,6 +28,7 @@ values = [("Requêtes", f"{int(s['n']):,}".replace(",", " ")), ("URL distinctes"
 for col, (label, value) in zip(st.columns(6), values):
     col.metric(label, value, border=True)
 
+# --- Alertes de cette IP, toutes périodes confondues
 df = c.alerts()
 df = df[df["actor"] == ip]
 st.subheader(f"Alertes ({len(df)})")
@@ -31,6 +37,7 @@ if len(df):
                                "Sites": df["site_list"].map(c.site_text),
                                "Explication": df["explanation"], "Statut": df["status"]}), hide_index=True)
 
+# --- Requêtes par heure
 st.subheader("Chronologie")
 hours = c.events(days, "SELECT date_trunc('hour', ts) AS h, count(*) AS n, count(*) FILTER (status >= 400) AS err "
                        "FROM ev WHERE ip = ? GROUP BY 1 ORDER BY 1", [ip]).copy()
@@ -41,6 +48,7 @@ st.altair_chart(alt.Chart(hours, height=220).mark_bar(color=c.SERIES).encode(
     tooltip=[alt.Tooltip("h:T", title="Heure", format="%d/%m %H:%M"), alt.Tooltip("n:Q", title="Requêtes"),
              alt.Tooltip("err:Q", title="Erreurs")]))
 
+# --- Répartition des requêtes
 st.subheader("Sites visités")
 per_site = c.events(days, """SELECT site AS "Site", count(*) AS "Requêtes", count(DISTINCT path) AS "URL distinctes",
     count(*) FILTER (status >= 400) AS "Erreurs" FROM ev WHERE ip = ? GROUP BY site ORDER BY 2 DESC""", [ip]).copy()
@@ -58,6 +66,7 @@ right.dataframe(c.events(days, """SELECT status AS "Code", method AS "Méthode",
 st.subheader("User-Agents")
 st.dataframe(c.events(days, """SELECT ua AS "User-Agent", count(*) AS "Requêtes" FROM ev WHERE ip = ?
     GROUP BY ua ORDER BY 2 DESC LIMIT 50""", [ip]), hide_index=True)
+# --- Détail des 500 dernières requêtes
 st.subheader("Dernières requêtes")
 last = c.events(days, """SELECT ts AS "Heure", site AS "Site", method AS "Méthode", path AS "URL", query AS "Paramètres",
     status AS "Code", time_taken AS "Durée (ms)", username AS "Utilisateur", referer AS "Referer"

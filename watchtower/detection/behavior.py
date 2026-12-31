@@ -1,4 +1,7 @@
-"""Règles comportementales : seuils dans config.toml, section [detection]."""
+"""Règles comportementales : seuils dans config.toml, section [detection].
+
+Chaque règle est un appel à engine.collect() : une condition SQL retient les événements suspects, puis
+`qualify` garde les acteurs (IP, compte ou script) qui dépassent le seuil."""
 from .engine import collect
 
 SCAN, BRUTE, SHELL = "Scans", "Force brute", "Webshells et anomalies"
@@ -9,6 +12,7 @@ AUTH_FAIL = ("(status = 401 AND win32 IN "
 
 
 def run(ctx):
+    """Exécute toutes les règles comportementales et retourne leurs alertes."""
     c = ctx.cfg.detection
     window = f"INTERVAL {int(c['window_minutes'])} MINUTE"
     login = "(method = 'POST' AND is_login)"
@@ -16,6 +20,7 @@ def run(ctx):
     alerts = []
 
     def burst(limit):
+        """SQL : acteurs ayant au moins `limit` événements dans une même fenêtre de temps."""
         return (f"SELECT actor, max(n) AS metric FROM (SELECT actor, count(*) AS n FROM m "
                 f"GROUP BY actor, time_bucket({window}, ts)) GROUP BY actor HAVING max(n) >= {int(limit)}")
 

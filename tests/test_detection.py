@@ -1,3 +1,4 @@
+"""Tests des règles de détection : signatures, comportements, corrélation et exceptions."""
 import pytest
 from conftest import day, line
 

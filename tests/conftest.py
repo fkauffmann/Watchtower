@@ -1,3 +1,4 @@
+"""Outils communs aux tests : génération de lignes de log IIS et environnement isolé (`env`)."""
 import sys
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -13,11 +14,13 @@ FIELDS = ("date time s-ip cs-method cs-uri-stem cs-uri-query s-port cs-username 
 
 
 def day(ago=1):
+    """Date UTC d'il y a `ago` jours, au format AAAA-MM-JJ."""
     return (datetime.now(timezone.utc).date() - timedelta(days=ago)).isoformat()
 
 
 def line(d, sec=0, path="/default.aspx", query="-", method="GET", status=200, ip="198.51.100.1", user="-",
          sub=0, win32=0, ua="Mozilla/5.0", ref="https://example.test/", size=1000, taken=50, start="10:00:00"):
+    """Une ligne de log IIS, dans l'ordre de FIELDS, `sec` secondes après `start`."""
     t = datetime.fromisoformat(f"{d} {start}") + timedelta(seconds=sec)
     return (f"{t:%Y-%m-%d %H:%M:%S} 192.0.2.1 {method} {path} {query} 443 {user} {ip} {ua} {ref} "
             f"{status} {sub} {win32} {size} 300 {taken}")

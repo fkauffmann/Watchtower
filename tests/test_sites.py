@@ -1,3 +1,4 @@
+"""Tests multisites : séparation des sites, réglages propres, dossiers renommés et migration de la V1."""
 import json
 import sqlite3
 

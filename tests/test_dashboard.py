@@ -1,3 +1,4 @@
+"""Tests du dashboard : affichage sans risque de contenu hostile, formulaires, export CSV, accès local."""
 from pathlib import Path
 
 import pytest
@@ -16,7 +17,7 @@ ATTACK = ([line(D, i, query="id=1+union+select+1", ua=XSS) for i in range(3)]
           + [line(D, method="POST", path="/uploads/shell.aspx", ref="-")])
 
 
-@pytest.mark.parametrize("page", ["overview", "alerts", "ip", "search", "health"])
+@pytest.mark.parametrize("page", ["overview", "alerts", "ip", "search", "health", "about"])
 def test_pages_render_hostile_content_as_text(env, monkeypatch, page):
     from streamlit.testing.v1 import AppTest
     monkeypatch.syspath_prepend(str(ROOT / "dashboard"))
@@ -45,6 +46,7 @@ def test_streamlit_is_local_only():
 
 @pytest.fixture
 def page(env, monkeypatch):
+    """Fonction ouvrant une page du dashboard sur l'environnement de test."""
     from streamlit.testing.v1 import AppTest
     monkeypatch.syspath_prepend(str(ROOT / "dashboard"))
     monkeypatch.setattr(config, "load", lambda path=None: env.cfg)
@@ -89,3 +91,17 @@ def test_alert_forms(env, page):
     with storage.db(env.cfg) as con:
         e = dict(con.execute("SELECT * FROM exceptions").fetchone())
     assert (e["rule"], e["ip"], e["reason"]) == ("web_sqli", "198.51.100.1", "test interne")
+
+
+def test_purge_needs_confirmation(env, page):
+    d = day(120)
+    log = env.write(d, [line(d)])
+    app = page("health")
+    button = lambda label: next(b for b in app.button if label in b.label)
+    button("Purger").click().run()
+    assert not app.exception and log.exists() and button("Supprimer définitivement").disabled
+    next(c for c in app.checkbox if "confirme" in c.label).check().run()
+    assert log.exists()
+    button("Supprimer définitivement").click().run()
+    assert not app.exception and not log.exists()
+    assert any("Purge terminée" in s.value for s in app.success)

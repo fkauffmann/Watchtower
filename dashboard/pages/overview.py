@@ -1,3 +1,6 @@
+"""Page Vue d'ensemble : alertes ouvertes, tendances et IP les plus à risque.
+
+Les graphiques excluent les faux positifs ; les compteurs et le score ne portent que sur les alertes ouvertes."""
 import altair as alt
 import common as c
 import streamlit as st
@@ -26,11 +29,13 @@ if df.empty:
     st.success("Aucune alerte sur ces sites.")
     st.stop()
 
+# --- Compteurs par sévérité
 opened = df[df["status"].isin(["nouvelle", "en cours"])]
 st.subheader("Alertes ouvertes")
 for col, sev in zip(st.columns(4), (4, 3, 2, 1)):
     col.metric(c.ICONS[sev], int((opened["severity"] == sev).sum()), border=True)
 
+# --- Graphiques, sans les faux positifs
 real = df[df["status"] != "faux positif"].copy()
 real["Sévérité"] = real["severity"].map(storage.SEVERITIES)
 left, right = st.columns(2)
@@ -52,6 +57,7 @@ with right:
         y=alt.Y("title:N", title=None, sort="-x", axis=alt.Axis(labelLimit=320)),
         tooltip=[alt.Tooltip("title:N", title="Type"), alt.Tooltip("size:Q", title="Alertes")]))
 
+# --- Classement des IP
 st.subheader("IP les plus à risque")
 st.caption("Score : somme des alertes ouvertes, pondérées 1 (basse), 3 (moyenne), 10 (haute), 30 (critique). "
            "Sélectionnez une ligne pour ouvrir l'investigation.")

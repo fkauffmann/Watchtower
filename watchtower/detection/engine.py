@@ -1,14 +1,26 @@
-"""Regroupement des événements suspects en alertes (une par règle, acteur et jour)."""
+"""Regroupement des événements suspects en alertes (une par règle, acteur et jour).
+
+open_context() prépare une base DuckDB en mémoire pour le jour analysé, avec ces tables et vues :
+  raw           événements du jour, tels qu'importés
+  ev            les mêmes, avec chemins en minuscules et colonnes script_key, is_login, login_ok, in_upload
+  exc           exceptions actives
+  history       événements des jours précédents encore conservés
+  history_sites sites ayant déjà un historique, et s'ils sont en apprentissage
+  new_scripts   scripts vus pour la première fois ce jour"""
 from dataclasses import dataclass
 
 import duckdb
 
+# Chemin jusqu'au premier fichier exécutable, sans l'éventuel suffixe (/app/x.aspx/info -> /app/x.aspx).
 SCRIPT_RE = r"^(.*?\.(aspx|ashx|asmx|asp|asax|svc|cshtml|php|phtml|jsp|jspx|cfm|cgi|pl))(/|$)"
+# Colonne servant d'acteur -> type affiché.
 LABELS = {"ip": "IP", "username": "Compte", "script_key": "Script"}
 
 
 @dataclass
 class Context:
+    """Tout ce dont une règle a besoin pour analyser un jour."""
+
     con: duckdb.DuckDBPyConnection
     cfg: object
     day: str
@@ -16,6 +28,7 @@ class Context:
 
 
 def _lit(value) -> str:
+    """Littéral texte SQL, apostrophes échappées."""
     return "'" + str(value).replace("'", "''") + "'"
 
 
@@ -56,6 +69,7 @@ def open_context(cfg, day, files, exceptions, new_scripts, history_days, history
 
 
 def _match(column):
+    """SQL : la colonne de l'exception est vide, égale à celle de l'événement, ou un préfixe terminé par *."""
     return (f"(x.{column} IS NULL OR x.{column} = e.{column} OR (x.{column} LIKE '%*' "
             f"AND starts_with(e.{column}, x.{column}[:-2])))")
 

@@ -1,9 +1,12 @@
-"""Analyse quotidienne : import, détection, purge."""
+"""Analyse quotidienne : import, détection, purge.
+
+Seuls les jours UTC terminés sont traités. Un fichier déjà importé n'est relu que s'il a changé, ou sur demande (reprocess)."""
 import hashlib
 import logging
 import msvcrt
+import shutil
 from contextlib import contextmanager
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 
 from . import storage
 from .detection import behavior, scoring, signatures
@@ -11,6 +14,7 @@ from .detection.engine import SCRIPT_RE, open_context
 from .sources import iis
 
 log = logging.getLogger("watchtower")
+PURGE_MONTHS = 3
 
 
 @contextmanager
@@ -48,6 +52,7 @@ def pending(cfg, force_day=None):
 
 
 def parquet_path(cfg, day, name):
+    """Fichier Parquet d'un log ; le nom est haché pour distinguer les fichiers homonymes des sites."""
     return cfg.events / f"day={day}" / f"{hashlib.sha1(name.encode()).hexdigest()[:12]}.parquet"
 
 
@@ -62,6 +67,7 @@ def forget_moved(cfg, name, path, stat):
 
 
 def import_file(cfg, day, name, path, stat) -> bool:
+    """Importe un log et enregistre le résultat, même en échec. Retourne True en cas de succès."""
     target, site = parquet_path(cfg, day, name), storage.site_of(name)
     forget_moved(cfg, name, path, stat)
     try:
@@ -81,6 +87,7 @@ def import_file(cfg, day, name, path, stat) -> bool:
 
 
 def detect(cfg, day):
+    """Analyse un jour : scripts nouveaux, règles, corrélation, puis enregistrement des alertes."""
     files = storage.day_files(cfg, [day])
     if not files:
         return
@@ -125,3 +132,47 @@ def run(cfg, force_day=None) -> bool:
     for day in storage.purge(cfg):
         log.info("%s : événements purgés", day)
     return ok
+
+
+def purge_limit(today=None) -> str:
+    """Premier jour conservé par purge_old : le même jour, PURGE_MONTHS mois plus tôt (ou la fin de ce mois)."""
+    today = today or datetime.now(timezone.utc).date()
+    months = today.year * 12 + today.month - 1 - PURGE_MONTHS
+    year, month = months // 12, months % 12 + 1
+    following = date(year + month // 12, month % 12 + 1, 1)
+    last_day = (following - date(year, month, 1)).days
+    return date(year, month, min(today.day, last_day)).isoformat()
+
+
+def old_data(cfg, limit) -> dict:
+    """Ce que purge_old supprimerait : logs IIS (datés par leur nom), jours d'événements, alertes et imports."""
+    logs = [p for p in cfg.incoming.rglob("*.log") if (day := iis.file_day(p)) and day < limit]
+    with storage.db(cfg) as con:
+        alerts, imports = (con.execute(f"SELECT count(*) FROM {table} WHERE day < ?", (limit,)).fetchone()[0]
+                           for table in ("alerts", "imports"))
+    return {"logs": sorted(logs), "size": sum(p.stat().st_size for p in logs),
+            "days": [d for d in storage.available_days(cfg) if d < limit], "alerts": alerts, "imports": imports}
+
+
+def purge_old(cfg, limit) -> list[str]:
+    """Supprime définitivement les données antérieures à `limit`, LOGS IIS SOURCES COMPRIS.
+
+    À appeler sous lock(). Lancée uniquement à la demande, depuis la page Santé. Les scripts connus sont
+    conservés : les oublier ferait réapparaître des alertes « Script jamais vu ».
+    Retourne les fichiers ou dossiers impossibles à supprimer.
+    """
+    old, failed = old_data(cfg, limit), []
+    targets = [(p, p.unlink) for p in old["logs"]]
+    targets += [(p, lambda p=p: shutil.rmtree(p)) for p in (cfg.events / f"day={d}" for d in old["days"])]
+    for path, delete in targets:
+        try:
+            delete()
+        except OSError as e:
+            log.warning("Suppression impossible : %s (%s)", path, e)
+            failed.append(str(path))
+    with storage.db(cfg) as con:
+        for table in ("alerts", "imports"):
+            con.execute(f"DELETE FROM {table} WHERE day < ?", (limit,))
+    log.info("Purge avant le %s : %d logs IIS, %d jours d'événements, %d alertes, %d imports, %d échecs", limit,
+             len(old["logs"]), len(old["days"]), old["alerts"], old["imports"], len(failed))
+    return failed

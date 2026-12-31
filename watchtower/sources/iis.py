@@ -1,4 +1,7 @@
-"""Parseur des logs IIS au format W3C étendu vers Parquet."""
+"""Parseur des logs IIS au format W3C étendu vers Parquet.
+
+L'ordre des colonnes vient de la ligne #Fields, qui peut changer en cours de fichier.
+Les lignes illisibles sont comptées comme rejets, sans interrompre l'import."""
 import os
 import re
 import time
@@ -14,8 +17,10 @@ import pyarrow.parquet as pq
 FILE_RE = re.compile(r"u_ex(\d{2})(\d{2})(\d{2})(?:_x)?\.log$", re.I)
 UNICODE_RE = re.compile(r"%u([0-9a-f]{4})", re.I)
 COMMENT_RE = re.compile(r"/\*.*?\*/")
+# Lignes converties à la fois, pour limiter la mémoire utilisée.
 BATCH = 100_000
 
+# Champs IIS -> colonnes Parquet, par type.
 TEXT = {
     "s-ip": "server_ip", "cs-method": "method", "cs-uri-stem": "path", "cs-uri-query": "query",
     "cs-username": "username", "c-ip": "ip", "cs(User-Agent)": "ua", "cs(Referer)": "referer",
@@ -26,6 +31,7 @@ INTS = {
     "sc-win32-status": "win32", "sc-bytes": "sc_bytes", "cs-bytes": "cs_bytes",
     "time-taken": "time_taken",
 }
+# Sans ces champs, les lignes sont rejetées.
 REQUIRED = {"date", "time", "c-ip", "cs-method", "cs-uri-stem", "sc-status"}
 SCHEMA = pa.schema([("ts", pa.timestamp("s"))] + [(c, pa.string()) for c in TEXT.values()]
                    + [(c, pa.int64()) for c in INTS.values()]
@@ -33,6 +39,7 @@ SCHEMA = pa.schema([("ts", pa.timestamp("s"))] + [(c, pa.string()) for c in TEXT
 
 
 def file_day(path: Path) -> str | None:
+    """Jour d'un log d'après son nom (u_exAAMMJJ.log), ou None si le nom n'est pas reconnu."""
     m = FILE_RE.search(path.name)
     try:
         return date(2000 + int(m[1]), int(m[2]), int(m[3])).isoformat() if m else None
@@ -97,6 +104,7 @@ def convert(src: Path, target: Path, site: str = "") -> dict:
                 pq.ParquetWriter(tmp, SCHEMA, compression="zstd") as writer:
 
             def flush():
+                """Écrit les lignes en attente dans le fichier Parquet."""
                 nonlocal events
                 if rows:
                     table = _table(rows, fields, site)

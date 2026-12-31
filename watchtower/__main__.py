@@ -1,4 +1,6 @@
-"""python -m watchtower run | reprocess AAAA-MM-JJ | purge"""
+"""Ligne de commande : python -m watchtower run | reprocess AAAA-MM-JJ | purge
+
+Code de sortie : 0 si tout s'est bien passé, 1 si un import ou l'analyse a échoué."""
 import argparse
 import logging
 import sys
@@ -8,6 +10,7 @@ from . import config, pipeline, storage
 
 
 def main() -> int:
+    """Lit les arguments, configure le journal et exécute la commande sous verrou."""
     p = argparse.ArgumentParser(prog="watchtower")
     p.add_argument("--config", help="chemin de config.toml")
     sub = p.add_subparsers(dest="cmd", required=True)

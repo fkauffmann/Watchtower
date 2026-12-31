@@ -10,6 +10,7 @@ Local mini SIEM: daily IIS log analysis, threat detection, Streamlit dashboard.
 - [Detection rules](#detection-rules)
 - [Settings](#settings)
 - [Limitations](#limitations)
+- [License](#license)
 
 The dashboard, alerts and logs are in French; labels are quoted here as they appear on screen.
 
@@ -188,4 +189,7 @@ To use another configuration file: `--config` option before the command, or `WAT
 - IIS does not log the body of POST requests: an injection in a form is invisible.
 - If one folder contains several sites, the `cs-host` field is needed to tell them apart.
 - A 2xx response does not prove that an attack succeeded: the page may ignore the parameter.
-- Watchtower never deletes the source logs; their retention must be managed separately (GDPR).
+- Watchtower never deletes the source logs automatically. To remove them, use the manual purge on the **Santé** (health) page: after confirmation, it permanently deletes source IIS logs, events, alerts and import history older than 3 months. Otherwise, their retention must be managed separately (GDPR).
+
+## License
+Released under the [MIT License](LICENSE).

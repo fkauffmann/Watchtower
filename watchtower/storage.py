@@ -1,4 +1,7 @@
-"""SQLite (alertes, imports, exceptions) et accès DuckDB aux événements Parquet."""
+"""SQLite (alertes, imports, exceptions) et accès DuckDB aux événements Parquet.
+
+Les événements sont rangés dans data/events/day=AAAA-MM-JJ/, un fichier Parquet par log source.
+Toutes les dates stockées sont en UTC, sauf l'expiration des exceptions, comparée à la date locale."""
 import json
 import shutil
 import sqlite3
@@ -42,6 +45,7 @@ def site_of(name: str) -> str:
 
 
 def migrate(con):
+    """Ajoute les colonnes manquantes aux bases créées par une version antérieure."""
     for table, column in ADDED.items():
         if column.split()[0] not in {r["name"] for r in con.execute(f"PRAGMA table_info({table})")}:
             con.execute(f"ALTER TABLE {table} ADD COLUMN {column}")
@@ -51,6 +55,7 @@ def migrate(con):
 
 
 def now() -> str:
+    """Heure UTC actuelle, au format stocké en base."""
     return datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
 
 
@@ -70,11 +75,13 @@ def db(cfg):
 
 
 def day_files(cfg, days=None) -> list[str]:
+    """Fichiers Parquet des jours demandés ; None = tous les jours."""
     dirs = [cfg.events / f"day={d}" for d in days] if days is not None else cfg.events.glob("day=*")
     return sorted(str(f) for d in dirs for f in d.glob("*.parquet"))
 
 
 def available_days(cfg) -> list[str]:
+    """Jours ayant des événements, du plus ancien au plus récent."""
     return sorted(p.name[4:] for p in cfg.events.glob("day=*") if any(p.glob("*.parquet")))
 
 
@@ -122,6 +129,7 @@ def add_exception(con, rule, ip, path, reason, expires, site=None):
 
 
 def active_exceptions(con):
+    """Exceptions sans date d'expiration ou pas encore expirées."""
     return con.execute("SELECT * FROM exceptions WHERE expires IS NULL OR expires >= ?",
                        (date.today().isoformat(),)).fetchall()
 

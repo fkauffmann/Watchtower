@@ -3,6 +3,7 @@ from collections import defaultdict
 
 
 def correlate(alerts):
+    """Augmente d'un niveau les alertes au moins moyennes des IP vues dans plusieurs familles."""
     families = defaultdict(set)
     for a in alerts:
         if a["actor_type"] == "IP" and a["severity"] >= 2:

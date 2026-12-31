@@ -1,6 +1,10 @@
+"""Page Recherche : recherche multicritère dans les événements, avec export CSV.
+
+Les valeurs saisies sont toujours passées en paramètres SQL, jamais insérées dans la requête."""
 import common as c
 import streamlit as st
 
+# Nombre maximal d'événements affichés et exportés.
 LIMIT = 10_000
 
 st.title("Recherche")
@@ -17,6 +21,7 @@ with st.form("search"):
                         format_func=lambda s: "Tous les sites" if s is None else c.site_label(s))
     submitted = st.form_submit_button("Rechercher")
 
+# Traduit le formulaire en conditions SQL, gardées en session pour survivre aux réexécutions de la page.
 if submitted:
     where, params, error = [], [], None
     for value, cond in ((ip, "ip = ?"), (url, "contains(decoded, lower(?))"),
@@ -45,6 +50,7 @@ where, params, error = st.session_state["search_query"]
 if error:
     st.error(error)
     st.stop()
+# `cond` n'assemble que des fragments écrits ci-dessus ; les valeurs restent dans `params`.
 cond = " AND ".join(where) or "true"
 total = int(c.events(days, f"SELECT count(*) AS n FROM ev WHERE {cond}", params)["n"][0])
 st.caption(f"{total:,} événement(s)".replace(",", " ")
